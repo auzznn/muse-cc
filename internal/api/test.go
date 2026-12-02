@@ -34,7 +34,7 @@ func (a *API) testUpstream(w http.ResponseWriter, r *http.Request) {
 		model = defaultModel
 	}
 	if model == "" {
-		model = "muse-spark-1.3-contributor"
+		model = "muse-wonder-1.0"
 	}
 
 	if len(pool) == 0 {
@@ -111,9 +111,10 @@ func (a *API) probeOne(up upstreamProbe, model string) map[string]any {
 		"elapsed_ms": int64(0),
 	}
 	payload := map[string]any{
-		"model":       model,
-		"max_tokens":  64, // Meta spends ~13 reasoning tokens first; 64 leaves room for a preview
-		"temperature": 0,
+		"model":            model,
+		"max_tokens":       64, // Meta spends reasoning tokens first; 64 leaves room for a preview
+		"reasoning_effort": "minimal",
+		"temperature":      0,
 		"messages": []map[string]string{
 			{"role": "user", "content": "ping"},
 		},

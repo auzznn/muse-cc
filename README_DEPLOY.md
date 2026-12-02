@@ -1,8 +1,9 @@
 # muse-cc — deploy runbook
 
 Local Meta proxy on `http://127.0.0.1:8788`: Claude Code and OpenAI/Codex
-clients talk to `muse-spark` models on the Muse Code subscription.
-Upstream `https://api.meta.ai`, honest `muse-cc/1.x` User-Agent, Bearer auth.
+clients talk to Muse reasoning models (Wonder, Spark, and Ember) on the Muse
+Code subscription. Upstream `https://api.meta.ai`, honest `muse-cc/1.x`
+User-Agent, Bearer auth.
 
 ## File map
 

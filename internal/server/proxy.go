@@ -41,7 +41,7 @@ func (s *Server) Proxy() http.HandlerFunc {
 		nativeAnthropic := cfg.NativeAnthropic
 		timeoutSeconds := cfg.RequestTimeoutSeconds
 		targetModel := s.cfg.ResolveModel(areq.Model)
-		// Responses-native models (muse-spark*) are bridged through the
+		// Responses-native Muse reasoning models are bridged through the
 		// translation in anthropic_responses.go ONLY when native Messages
 		// routing is off. Meta serves /v1/messages natively for these
 		// models, so with the default NativeAnthropic=true they take the
@@ -178,8 +178,8 @@ func (s *Server) proxyNativeAnthropic(
 	// Meta 400s `thinking: {"type": "disabled"}` (it maps to the rejected
 	// effort "none"); an absent field means the same thing and 200s.
 	upBody = proxy.StripDisabledThinking(upBody, targetModel)
-	// Meta shares one effort scale across surfaces: output_config.effort=max
-	// 400s while xhigh 200s, so clamp to the model maximum (never fail).
+	// Meta shares one effort scale across surfaces, so out-of-range efforts
+	// clamp to the target model maximum (never fail).
 	upBody = s.clampNativeOutputConfigEffort(upBody, targetModel, areq.Model)
 
 	upURL := strings.TrimRight(upstream, "/") + "/v1/messages"

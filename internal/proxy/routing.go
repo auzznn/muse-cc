@@ -16,14 +16,16 @@ func IsNativeAnthropicModel(model string) bool {
 }
 
 // IsResponsesNativeModel reports whether a model id is served on the
-// upstream Responses API (/v1/responses). Meta serves muse-spark* there
-// natively (it is Meta's recommended full-featured surface: reasoning
-// replay, tool loops, search grounding), so /v1/responses requests for
-// these models are passed through instead of translated.
+// upstream Responses API (/v1/responses). Meta serves its Muse reasoning
+// family there natively (it is Meta's recommended full-featured surface:
+// reasoning replay, tool loops, search grounding), so /v1/responses requests
+// for these models are passed through instead of translated.
 func IsResponsesNativeModel(model string) bool {
 	model = strings.TrimSpace(strings.ToLower(model))
 	if slash := strings.IndexByte(model, '/'); slash >= 0 {
 		model = model[slash+1:]
 	}
-	return strings.HasPrefix(model, "muse-spark")
+	return strings.HasPrefix(model, "muse-spark") ||
+		strings.HasPrefix(model, "muse-wonder") ||
+		strings.HasPrefix(model, "muse-ember")
 }

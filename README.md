@@ -1,9 +1,10 @@
 # muse-cc — Muse Code subscription proxy
 
 Local reverse proxy that lets Claude Code (and any OpenAI/Codex-compatible
-client) use Meta's `muse-spark` models through a **Muse Code subscription**.
-No `ZEN_API_KEY`, no Zen billing — the only upstream is `https://api.meta.ai`,
-authenticated with the `muse login` credential.
+client) use Meta's Muse reasoning models — Wonder, Spark, and Ember — through
+a **Muse Code subscription**. No `ZEN_API_KEY`, no Zen billing — the only
+upstream is `https://api.meta.ai`, authenticated with the `muse login`
+credential.
 
 | What | Where |
 |---|---|
@@ -48,9 +49,10 @@ export ANTHROPIC_AUTH_TOKEN=anything
 claude
 ```
 
-Claude Code's default `claude-*` model ids are mapped to
-`muse-spark-1.3-contributor` automatically; explicit `muse-*` ids pass
-through verbatim. Prefer an explicit model? `export ANTHROPIC_MODEL=muse-spark-1.3`.
+Claude Code's December 2026 model tiers are mapped automatically: opus/fable
+ids and aliases → `muse-wonder-1.0`, sonnet → `muse-spark-1.3`, and
+haiku/sub-agents → `muse-ember-1.0`. Explicit `muse-*` ids pass through
+verbatim. Prefer an explicit main-loop model? `export ANTHROPIC_MODEL=muse-wonder-1.0`.
 
 Heads-up: if your `~/.claude/settings.json` pins `env.ANTHROPIC_BASE_URL`
 (e.g. to another proxy), that wins over shell exports — use the
@@ -68,8 +70,8 @@ Build from source: `./build.sh` (panel + embedded binary) or
 | `POST /v1/messages` | client key¹ | Native Meta passthrough (default); bridge via `/v1/responses` when `native_anthropic=false`; Chat translation for non-native targets |
 | `POST /v1/messages/count_tokens` | client key¹ | Local token estimate |
 | `POST /v1/chat/completions` | client key¹ | Model rewrite + passthrough; `stream_options.include_usage` defaulted on streams |
-| `POST /v1/responses` | client key¹ | Native passthrough for `muse-spark*` (input dedupe, `tool_choice` coercion, effort clamp); translation for other targets |
-| `GET /v1/models` | client key¹ | Live upstream ids, 60 s cache, contributor fallback |
+| `POST /v1/responses` | client key¹ | Native passthrough for Muse reasoning models (`muse-wonder*`, `muse-spark*`, `muse-ember*`; input dedupe, `tool_choice` coercion, effort clamp); translation for other targets |
+| `GET /v1/models` | client key¹ | Live upstream ids, 60 s cache, Wonder fallback |
 | `GET/PUT /api/config` + `/api/stats/*` `/api/logs` `/api/keys` `/api/test` | panel token² | Control API (keys always masked) |
 | `GET /` | panel token² | Embedded dashboard (or dev placeholder without assets) |
 
@@ -91,9 +93,9 @@ Sources, in the order they were consulted:
    `access_token` (`dca:…`, OAuth) and `api_key` (`LLM|…`, 48 chars).
 4. Live probes (no secret ever printed, only status codes):
    - `GET /v1/models` with `Bearer <access_token>` → **401**
-     `invalid_api_key`; with `Bearer <api_key>` → **200** listing
-     `muse-spark-1.3-contributor`, `muse-spark-1.3`, `muse-spark-1.2-*`,
-     `muse-spark-1.1`, `muse-voice-transcribe-1.0`.
+     `invalid_api_key`; with `Bearer <api_key>` → **200** listing the Muse
+     models available to the key (December 2026 lineup: Wonder, Spark,
+     Ember, Spark Contributor variants, and Voice Transcribe).
    - `POST /v1/messages` (Bearer + `anthropic-version`) → 200 native
      Anthropic shape; `/v1/chat/completions` → 200; `/v1/responses` →
      200; SSE streams on all three; unknown model → 404 `model_not_found`.
@@ -122,13 +124,18 @@ Resulting behavior:
 
 - `GET /v1/models` proxies the upstream list live (20 s fetch timeout) and
   caches it for 60 s. When Meta is unreachable it serves the last good list,
-  else the static fallback `muse-spark-1.3-contributor` — the endpoint never
-  errors.
-- Default mapping: `muse-*` passes through verbatim;
-  `*` → `muse-spark-1.3-contributor` (this is what makes stock Claude Code
-  work with zero model flags). Edit on the Models page or via `PUT /api/config`.
-- Reasoning effort: Meta accepts `minimal/low/medium/high/xhigh` on
-  Responses (live-verified; `none`/`max`/unknown 400). Passthrough clamps
+  else the static fallback `muse-wonder-1.0` — the endpoint never errors.
+- Default mapping: `muse-*` passes through verbatim; Claude `fable`/`opus`
+  aliases and ids → `muse-wonder-1.0`, `sonnet` → `muse-spark-1.3`,
+  `haiku` → `muse-ember-1.0`, and the `*` fallback → `muse-wonder-1.0`.
+  Edit on the Models page or via `PUT /api/config`. Existing `config.json`
+  mapping tables are explicit user configuration and are not rewritten by
+  upgrading; reset or edit them in the panel to adopt the December defaults.
+- Reasoning effort: Meta's December 2026 scale is
+  `minimal/low/medium/high/xhigh/max`. `max` is supported on
+  `muse-wonder-1.0`, `muse-spark-1.3` Standard, and `muse-ember-1.0`; Spark
+  Contributor and older Spark versions top out at `xhigh`, and `none` is
+  unsupported across the Muse reasoning family. Passthrough clamps
   client-supplied efforts into the target's known scale, learns corrections
   from upstream `400`s into `<datadir>/reasoning-levels.json`, and demotes
   rejected tops — all best-effort, never a failed request. The Anthropic
@@ -213,7 +220,7 @@ with an error); verify the unit with
 | Empty content, `length`/`max_tokens` stop | Reasoning ate the budget; raise `max_tokens` (≥1024 — even 128 returns empty on this model) or lower effort. |
 | `400` on Messages with `stop_sequences`/`top_k` | Meta rejects those fields (documented); drop them client-side. |
 | `400 reasoning_effort 'none' …` | Meta rejects `thinking: {"type": "disabled"}` (it maps to effort `none`). The proxy strips that block for `muse-*` targets automatically; `enabled` with `budget_tokens < max_tokens` passes through and works. |
-| `400` with `--effort max` | Meta rejects effort `max` on every surface (verified: `xhigh` 200s, `max` 400s). The proxy clamps `max`→`xhigh` automatically — `reasoning.effort`, `output_config.effort`, and thinking-budget bridges — so `max` always means "most thinking this model allows". |
+| `400` with `--effort max` | `max` is valid on Wonder, Spark 1.3 Standard, and Ember, but not Spark Contributor or older Spark versions. The proxy clamps out-of-range efforts to the target's top automatically — `reasoning.effort`, `output_config.effort`, and thinking-budget bridges — so `max` means "most thinking this model allows". |
 | `bind: address already in use` | A second copy on `:8788` (repo cwd, `go run`, stale staging). Kill it; the service owns the port. |
 | Panel shows "Not configured" | No key anywhere: `muse login`, or set `MUSE_API_KEY`, or add an upstream row. |
 | `Text file busy` on deploy | Stop the service before copying the binary over it. |
@@ -237,9 +244,10 @@ claude's own `--settings`/`--model` flags (verified to override
   `--upstream` (or `=` form) sets the backend
   (default `http://127.0.0.1:8788`, `ANTHROPIC_BASE_URL` also works);
   `--model`/`--effort` are claude's own flags, passed straight through
-  (defaults `muse-spark-1.3-contributor` / `max` are injected when
-  omitted, and mirrored into the injected settings for settings-reading
-  paths); everything else passes through untouched
+  (defaults `muse-wonder-1.0` / `max` are injected when omitted, mirrored
+  into the injected settings for settings-reading paths, and the December
+  2026 Claude tier defaults are injected: opus→Wonder, sonnet→Spark,
+  haiku/sub-agents→Ember); everything else passes through untouched
   (e.g. `-p "prompt" --max-turns 5`)
 - **Env overrides (optional):** `ANTHROPIC_AUTH_TOKEN` /
   `ANTHROPIC_API_KEY` (never clobbered when set),
@@ -250,7 +258,7 @@ Rules: an explicit caller `--settings` wins untouched (combining it with
 effective backend is this machine's `:8788`; `claude` is resolved even
 under minimal-PATH GUI launchers; exit code propagates via `exec`.
 Examples: `claude-muse -p "hi"` (defaults),
-`claude-muse --model muse-spark-1.2-contributor -p "hi"`,
+`claude-muse --model muse-spark-1.3 -p "hi"`,
 `claude-muse --upstream http://127.0.0.1:8787 --model <zen-id> -p "hi"`.
 
 ## 11. File map & agent notes
@@ -281,9 +289,10 @@ Notes for the next agent:
   isolated `claude -p`) → stop service → back up `~/.local/bin/muse-cc`
   to `.bak-muse-<YYYYMMDD>` → copy → start → `is-active` → smoke live
   `:8788` → kill staging. Live `:8787` (opencode-cc) is never touched.
-- **Effort scale is clamp-based, not validated**: Meta rejects literal
-  `max`/`none` but lists them in error enums; the proxy clamps to the
-  per-model verified top (`xhigh` for `muse-spark`) on every path that
+- **Effort scale is clamp-based, not validated**: `none` is rejected across
+  Muse reasoning models; `max` is valid only on Wonder, Spark 1.3 Standard,
+  and Ember. The proxy clamps to the per-model documented top (`max` for
+  those three, `xhigh` for Spark Contributor/older Spark) on every path that
   forwards effort (`reasoning.effort`, `output_config.effort`, thinking
   bridges) and self-heals via invalid-effort learning + demote-retry.
   Never "fix" a 400 by passing effort through raw — re-probe upstream
@@ -296,7 +305,8 @@ Notes for the next agent:
   env; only claude's `--settings`/`--model`/`--effort` CLI flags beat
   settings — that is why `claude-muse` injects flags instead of exports.
 - **Model ids are backend-scoped**: `-free` ids 404 on Meta, `muse-*`
-  ids pass verbatim, `claude-*` maps to the default contributor model.
+  ids pass verbatim, and Claude tier aliases/ids map to Wonder/Spark/Ember
+  as described in §5.
 - **Known benign warnings**: `[claude-code:unrecognized_model]` for
   `muse-*` ids (works anyway, 200k assumed window); occasional `502`
   on heavy non-stream turns (30 s upstream header timeout — stream).

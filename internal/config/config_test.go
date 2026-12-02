@@ -36,6 +36,25 @@ func TestResolveModelExplicitMappingWins(t *testing.T) {
 	}
 }
 
+func TestDefaultModelMappingsDecember2026(t *testing.T) {
+	c := Default()
+	cases := []struct{ in, want string }{
+		{"claude-fable-5-2", DefaultWonderModel},
+		{"claude-opus-5-5", DefaultWonderModel},
+		{"anthropic/claude-sonnet-5-5", DefaultSparkModel},
+		{"claude-haiku-5-5", DefaultEmberModel},
+		{"sonnet", DefaultSparkModel},
+		{"haiku", DefaultEmberModel},
+		{"muse-ember-1.0", "muse-ember-1.0"},
+		{"some-other-model", DefaultWonderModel},
+	}
+	for _, tc := range cases {
+		if got := c.ResolveModel(tc.in); got != tc.want {
+			t.Errorf("ResolveModel(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestNativeAnthropicConfigPatch(t *testing.T) {
 	c := Default()
 	if !c.NativeAnthropic {

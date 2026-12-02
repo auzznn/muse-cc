@@ -10,17 +10,19 @@ import (
 
 func TestEffortLevelsCacheResolution(t *testing.T) {
 	c := LoadEffortLevelsCache("")
-	if got := c.LevelsForModel("muse-spark-1.3-contributor-free"); !reflect.DeepEqual(got,
-		[]string{"minimal", "low", "medium", "high", "xhigh"}) {
-		t.Errorf("muse family: %v", got)
-	}
-	if got := c.LevelsForModel("muse-spark-1.2"); !reflect.DeepEqual(got,
-		[]string{"minimal", "low", "medium", "high", "xhigh"}) {
-		t.Errorf("muse prefix: %v", got)
-	}
-	if got := c.LevelsForModel("some-unknown-model"); !reflect.DeepEqual(got,
-		[]string{"minimal", "low", "medium", "high", "xhigh"}) {
-		t.Errorf("unknown default: %v", got)
+	xhigh := []string{"minimal", "low", "medium", "high", "xhigh"}
+	maxed := []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+	for model, want := range map[string][]string{
+		"muse-spark-1.3-contributor-free": xhigh,
+		"muse-spark-1.2":                  xhigh,
+		"muse-spark-1.3":                  maxed,
+		"muse-wonder-1.0":                 maxed,
+		"muse-ember-1.0":                  maxed,
+		"some-unknown-model":              xhigh,
+	} {
+		if got := c.LevelsForModel(model); !reflect.DeepEqual(got, want) {
+			t.Errorf("LevelsForModel(%q) = %v, want %v", model, got, want)
+		}
 	}
 	// Returned slices are copies.
 	got := c.LevelsForModel("muse-spark-1.3")
@@ -37,10 +39,16 @@ func TestEffortLevelsCacheLearnAndPersist(t *testing.T) {
 	if got := c.LevelsForModel("nemo-1"); !reflect.DeepEqual(got, []string{"low", "medium", "high"}) {
 		t.Fatalf("learned: %v", got)
 	}
-	// none/max in taught lists are filtered (listed-but-rejected upstream).
+	// none/max in non-authoritative taught lists are filtered (the enum can
+	// list values the selected model rejects).
 	c.Learn("nemo-2", []string{"none", "minimal", "low", "max"})
 	if got := c.LevelsForModel("nemo-2"); !reflect.DeepEqual(got, []string{"minimal", "low"}) {
 		t.Fatalf("filtered: %v", got)
+	}
+	// Authoritative supported-values lists may keep max.
+	c.LearnSupported("nemo-4", []string{"none", "minimal", "low", "max"})
+	if got := c.LevelsForModel("nemo-4"); !reflect.DeepEqual(got, []string{"minimal", "low", "max"}) {
+		t.Fatalf("authoritative max must stick: %v", got)
 	}
 	// Garbage is ignored, never persisted.
 	c.Learn("nemo-3", []string{"ok", "not a level!!"})
@@ -73,7 +81,7 @@ func TestEffortLevelsCacheDemote(t *testing.T) {
 	}
 	// Demoting a family-table model snapshots the demoted list as learned.
 	if got := c.DemoteTop("muse-spark-1.3"); !reflect.DeepEqual(got,
-		[]string{"minimal", "low", "medium", "high"}) {
+		[]string{"minimal", "low", "medium", "high", "xhigh"}) {
 		t.Errorf("family demote: %v", got)
 	}
 }
@@ -93,6 +101,10 @@ func TestClampPassthroughEffort(t *testing.T) {
 	if out := srv.clampPassthroughEffort(cased, "muse-spark-1.3-contributor-free", "m"); !strings.Contains(string(out), `"effort":"xhigh"`) {
 		t.Errorf("case must normalize: %s", out)
 	}
+	standard := []byte(`{"model":"m","reasoning":{"effort":"ultra"},"input":[]}`)
+	if out := srv.clampPassthroughEffort(standard, "muse-spark-1.3", "m"); !strings.Contains(string(out), `"effort":"max"`) {
+		t.Errorf("standard Spark 1.3 must clamp unknown effort to max: %s", out)
+	}
 	absent := []byte(`{"model":"m","input":[]}`)
 	if out := srv.clampPassthroughEffort(absent, "muse-spark-1.3-contributor-free", "m"); string(out) != string(absent) {
 		t.Errorf("missing effort must pass through: %s", out)
@@ -108,6 +120,10 @@ func TestClampNativeOutputConfigEffort(t *testing.T) {
 	exact := []byte(`{"model":"m","output_config":{"effort":"xhigh"},"messages":[]}`)
 	if out := srv.clampNativeOutputConfigEffort(exact, "muse-spark-1.3-contributor", "m"); string(out) != string(exact) {
 		t.Errorf("exact effort must pass through byte-identical: %s", out)
+	}
+	standardMax := []byte(`{"model":"m","output_config":{"effort":"max"},"messages":[]}`)
+	if out := srv.clampNativeOutputConfigEffort(standardMax, "muse-wonder-1.0", "m"); string(out) != string(standardMax) {
+		t.Errorf("max-capable model must keep exact max effort byte-identical: %s", out)
 	}
 	absent := []byte(`{"model":"m","messages":[]}`)
 	if out := srv.clampNativeOutputConfigEffort(absent, "muse-spark-1.3-contributor", "m"); string(out) != string(absent) {

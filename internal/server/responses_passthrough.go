@@ -16,16 +16,16 @@ import (
 // proxyResponsesPassthrough forwards a Responses API request for a
 // Responses-native model (see proxy.IsResponsesNativeModel) directly to the
 // upstream /v1/responses endpoint instead of translating it to Chat
-// Completions. Meta muse-spark* models are served ONLY there — translation
-// 500s upstream.
+// Completions. Muse reasoning models are served there natively, preserving
+// Responses-only features such as reasoning replay and server tool state.
 //
 // The body is sanitized first (model rewrite + input dedupe + tool_choice
 // coercion), then relayed: streams pass SSE through minus ping keepalives,
 // non-stream responses pass bytes through as-is.
 // museSparkUpstreamSlots caps concurrent upstream Meta requests for
-// Responses-native models. Free-tier Meta 503s when several big-history
-// streams run at once (burst of parallel subagents + retries); queuing in
-// the proxy converts those 503s into slower 200s. Held for the whole relay.
+// Responses-native models. Meta can 503 when several big-history streams run
+// at once (burst of parallel subagents + retries); queuing in the proxy
+// converts those 503s into slower 200s. Held for the whole relay.
 var museSparkUpstreamSlots = make(chan struct{}, 2)
 
 func (s *Server) proxyResponsesPassthrough(

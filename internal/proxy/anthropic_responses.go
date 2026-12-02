@@ -2,11 +2,12 @@ package proxy
 
 // Anthropic <-> Responses translation for Responses-native models.
 //
-// Meta muse-spark* models are served ONLY on the upstream Responses API, so
-// POST /v1/messages for them is translated here instead of failing fast:
-// Anthropic request -> Responses request (this file, Convert...Body),
-// upstream /v1/responses, Responses response -> Anthropic response
-// (ConvertResponsesToAnthropicResponse, ResponsesToAnthropicStreamer).
+// Muse reasoning models are served natively on the upstream Responses API.
+// When native Messages routing is disabled, POST /v1/messages for them is
+// translated here instead of failing fast: Anthropic request -> Responses
+// request (this file, Convert...Body), upstream /v1/responses, Responses
+// response -> Anthropic response (ConvertResponsesToAnthropicResponse,
+// ResponsesToAnthropicStreamer).
 //
 // Fidelity notes (v1): thinking blocks are dropped from history (Responses
 // has no echo requirement); tool_result images ride along as follow-up

@@ -2,11 +2,11 @@ package proxy
 
 // Reasoning-effort levels for the Responses API.
 //
-// Different models accept different effort scales (verified live 2026-09-15:
-// muse-spark-1.3 takes minimal/low/medium/high/xhigh and rejects none, max,
-// and anything else with HTTP 400 — upstream is case-sensitive). This file
-// holds the pure mapping logic shared by the bridge (Anthropic thinking ->
-// effort) and the passthrough (client effort validation/clamping):
+// Different models accept different effort scales. Meta's December 2026
+// Muse reasoning scale runs minimal/low/medium/high/xhigh/max, with max
+// limited to muse-wonder-1.0, muse-spark-1.3 Standard, and muse-ember-1.0.
+// This file holds the pure mapping logic shared by the bridge (Anthropic
+// thinking -> effort) and the passthrough (client effort validation/clamping):
 //
 //   - NormalizeEffort: case-insensitive exact match to canonical form.
 //   - ClampEffort: unknown names clamp to the model's maximum level (never
@@ -160,9 +160,16 @@ var (
 // nothing. Tokens are lowercased and restricted to plausible level names so
 // a weird message can never poison the cache with garbage.
 func ParseExpectedEfforts(errMsg string) []string {
-	if m := expectedOneOfRe.FindStringSubmatch(errMsg); m != nil {
-		return cleanEffortTokens(backtickItemRe.FindAllStringSubmatch(m[1], -1))
-	}
+	levels, _ := ParseExpectedEffortsDetailed(errMsg)
+	return levels
+}
+
+// ParseExpectedEffortsDetailed is ParseExpectedEfforts plus whether the
+// message is an authoritative per-model supported-values list. "expected one
+// of" enumerates the provider-wide enum (it can name none/max even when the
+// selected model rejects them), while "Supported values" is model-specific
+// and may legitimately include max.
+func ParseExpectedEffortsDetailed(errMsg string) (levels []string, authoritative bool) {
 	if m := supportedValuesRe.FindStringSubmatch(errMsg); m != nil {
 		var out []string
 		for _, tok := range strings.Split(m[1], ",") {
@@ -171,9 +178,12 @@ func ParseExpectedEfforts(errMsg string) []string {
 				out = append(out, strings.ToLower(tok))
 			}
 		}
-		return dedupeStrings(out)
+		return dedupeStrings(out), true
 	}
-	return nil
+	if m := expectedOneOfRe.FindStringSubmatch(errMsg); m != nil {
+		return cleanEffortTokens(backtickItemRe.FindAllStringSubmatch(m[1], -1)), false
+	}
+	return nil, false
 }
 
 func cleanEffortTokens(matches [][]string) []string {

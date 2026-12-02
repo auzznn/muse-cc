@@ -2,12 +2,12 @@ package server
 
 // Anthropic-over-Responses bridge for Responses-native models.
 //
-// Meta muse-spark* models are served ONLY on the upstream Responses API, so
-// POST /v1/messages for them is translated to upstream /v1/responses here
-// (Anthropic request -> Responses request, convert back on the way out)
-// instead of failing fast. Shares the museSparkUpstreamSlots semaphore with
-// the Responses passthrough path: same upstream pool, same free-tier
-// concurrency cap.
+// Muse reasoning models are served natively on the upstream Responses API.
+// When native Messages routing is disabled, POST /v1/messages for them is
+// translated to upstream /v1/responses here (Anthropic request -> Responses
+// request, convert back on the way out) instead of failing fast. Shares the
+// museSparkUpstreamSlots semaphore with the Responses passthrough path: same
+// upstream pool, same concurrency cap.
 
 import (
 	"bufio"

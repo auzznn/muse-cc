@@ -72,9 +72,15 @@ func TestParseExpectedEfforts(t *testing.T) {
 	if got := ParseExpectedEfforts(variant); !reflect.DeepEqual(got, []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}) {
 		t.Errorf("variant shape: %v", got)
 	}
+	if _, authoritative := ParseExpectedEffortsDetailed(variant); authoritative {
+		t.Error("provider-wide enum must not be authoritative")
+	}
 	supported := "reasoning_effort 'none' is not supported for model 'm'. Supported values: [minimal, low, medium, high, xhigh, max]"
 	if got := ParseExpectedEfforts(supported); !reflect.DeepEqual(got, []string{"minimal", "low", "medium", "high", "xhigh", "max"}) {
 		t.Errorf("supported-values shape: %v", got)
+	}
+	if _, authoritative := ParseExpectedEffortsDetailed(supported); !authoritative {
+		t.Error("supported-values shape must be authoritative")
 	}
 	if got := ParseExpectedEfforts("The request contains invalid parameters."); got != nil {
 		t.Errorf("generic message must teach nothing: %v", got)
