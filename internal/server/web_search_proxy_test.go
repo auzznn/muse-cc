@@ -265,7 +265,7 @@ func TestWebSearchNativeModePassesThroughMessages(t *testing.T) {
 
 	cfg := config.Default()
 	cfg.Upstreams = []config.Upstream{{BaseURL: mainUpstream.URL, APIKey: "main-key", Enabled: true}}
-	cfg.ModelMappings = []config.ModelMapping{{Match: "*", Target: "glm-main"}}
+	cfg.ModelMappings = []config.ModelMapping{{Match: "*", Target: "muse-wonder-1.0"}}
 	cfg.NativeAnthropic = false
 	cfg.WebSearchMode = config.WebSearchModeNative
 	cfg.WebSearchBaseURL = searchUpstream.URL

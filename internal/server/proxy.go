@@ -41,12 +41,16 @@ func (s *Server) Proxy() http.HandlerFunc {
 		nativeAnthropic := cfg.NativeAnthropic
 		timeoutSeconds := cfg.RequestTimeoutSeconds
 		targetModel := s.cfg.ResolveModel(areq.Model)
+		hasWebSearch := shouldUseWebSearchShim(&areq)
+		webSearchMode := cfg.ResolveWebSearchMode()
 		// Responses-native Muse reasoning models are bridged through the
 		// translation in anthropic_responses.go ONLY when native Messages
 		// routing is off. Meta serves /v1/messages natively for these
 		// models, so with the default NativeAnthropic=true they take the
 		// native passthrough below (thinking/tool_use preserved exactly).
-		if proxy.IsResponsesNativeModel(targetModel) &&
+		// Web-search requests stay on the normal routing path so configured
+		// native-search upstreams and the translate shim are not bypassed.
+		if proxy.IsResponsesNativeModel(targetModel) && !hasWebSearch &&
 			!(nativeAnthropic && proxy.IsNativeAnthropicModel(targetModel)) {
 			// Never empty: the sticky key pins the bridge to one upstream
 			// entry so provider-side prompt caches stay warm.
@@ -61,9 +65,6 @@ func (s *Server) Proxy() http.HandlerFunc {
 				areq.Model, targetModel, stickyHint, timeoutSeconds, start)
 			return
 		}
-		hasWebSearch := shouldUseWebSearchShim(&areq)
-		webSearchMode := cfg.ResolveWebSearchMode()
-
 		oreq := proxy.ConvertRequest(&areq, func(string) string { return targetModel })
 		applyThinkingBudgetMapping(oreq, &areq, targetModel, cfg)
 		proxy.ApplyOpenAIPromptCache(oreq, promptCacheOptionsFromConfig(cfg))
