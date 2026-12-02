@@ -2,16 +2,17 @@ package server
 
 // Per-model reasoning-effort scales, taught by upstream.
 //
-// Models accept different effort levels (verified live 2026-09-15:
-// muse-spark-1.3 takes minimal/low/medium/high/xhigh and rejects none, max,
-// and unknown names with HTTP 400; other families differ — some lack
-// minimal, some add none/max). LevelsForModel resolves the ordered scale
-// (low to high) for a target model from, in order:
+// Models accept different effort levels. Meta's December 2026 reasoning
+// docs list minimal/low/medium/high/xhigh/max for muse-wonder-1.0,
+// muse-spark-1.3, and muse-ember-1.0; max is unavailable on
+// muse-spark-1.3-contributor and older Spark versions, and none is
+// unsupported across the Muse reasoning family. LevelsForModel resolves the
+// ordered scale (low to high) for a target model from, in order:
 //
 //  1. upstream-taught entries: invalid-effort 400s name the accepted set,
 //     which Learn persists — one wasted round-trip teaches the proxy a
 //     model permanently;
-//  2. the built-in family table below (live-verified);
+//  2. the built-in family table below (from Meta's documented scales);
 //  3. proxy.DefaultReasoningLevels.
 //
 // Taught entries persist to <datadir>/reasoning-levels.json. Everything here
@@ -29,16 +30,25 @@ import (
 	"github.com/Wraient/muse-cc/internal/proxy"
 )
 
-// builtinEffortFamilies maps lowercase model-id prefixes to live-verified
-// effort scales (ordered low to high). muse-spark probed 2026-09-15:
-// minimal/low/medium/high/xhigh all 200; none/max/unknown/cased variants
-// all 400 (max is listed upstream but rejected — excluded on purpose).
-var builtinEffortFamilies = []struct {
-	prefix string
-	levels []string
-}{
-	{"muse-spark", []string{"minimal", "low", "medium", "high", "xhigh"}},
-}
+// builtinEffortFamilies maps lowercase model-id prefixes to documented
+// effort scales (ordered low to high). More-specific rows must come first:
+// Spark 1.3 Standard supports max, while Contributor mode and older Spark
+// versions top out at xhigh.
+var (
+	effortLevelsThroughXHigh = []string{"minimal", "low", "medium", "high", "xhigh"}
+	effortLevelsThroughMax   = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+
+	builtinEffortFamilies = []struct {
+		prefix string
+		levels []string
+	}{
+		{"muse-spark-1.3-contributor", effortLevelsThroughXHigh},
+		{"muse-spark-1.3", effortLevelsThroughMax},
+		{"muse-spark", effortLevelsThroughXHigh},
+		{"muse-wonder", effortLevelsThroughMax},
+		{"muse-ember", effortLevelsThroughMax},
+	}
+)
 
 // EffortLevelsCache resolves and learns per-model reasoning scales.
 type EffortLevelsCache struct {
@@ -57,11 +67,13 @@ func LoadEffortLevelsCache(dataDir string) *EffortLevelsCache {
 	c.path = filepath.Join(dataDir, "reasoning-levels.json")
 	raw, err := os.ReadFile(c.path)
 	if err != nil {
+		c.migrateDecemberMaxLevels()
 		return c
 	}
 	var disk map[string][]string
 	if err := json.Unmarshal(raw, &disk); err != nil {
 		log.Printf("muse-cc: ignoring corrupt %s: %v", c.path, err)
+		c.migrateDecemberMaxLevels()
 		return c
 	}
 	for model, lv := range disk {
@@ -69,7 +81,59 @@ func LoadEffortLevelsCache(dataDir string) *EffortLevelsCache {
 			c.levels[model] = append([]string(nil), lv...)
 		}
 	}
+	c.migrateDecemberMaxLevels()
 	return c
+}
+
+// migrateDecemberMaxLevels drops pre-upgrade learned scales that cap a
+// documented max-capable December 2026 model at xhigh. Those entries were
+// produced when max was conservatively filtered out of every upstream error;
+// keeping them would clamp Spark 1.3/Wonder/Ember max requests forever. The
+// marker makes this a one-time migration, so post-upgrade demotions still
+// persist across restarts.
+func (c *EffortLevelsCache) migrateDecemberMaxLevels() {
+	if c == nil || c.path == "" {
+		return
+	}
+	marker := c.path + ".december-max-migrated"
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	changed := false
+	for model, levels := range c.levels {
+		if documentedMaxEffortModel(model) && !hasEffortLevel(levels, "max") {
+			delete(c.levels, model)
+			changed = true
+		}
+	}
+	if changed {
+		c.persist()
+	}
+	if err := os.WriteFile(marker, []byte("done\n"), 0o644); err != nil {
+		log.Printf("muse-cc: cannot persist %s: %v", marker, err)
+	}
+}
+
+func documentedMaxEffortModel(model string) bool {
+	model = strings.ToLower(strings.TrimSpace(model))
+	if slash := strings.IndexByte(model, '/'); slash >= 0 {
+		model = model[slash+1:]
+	}
+	if strings.HasPrefix(model, "muse-spark-1.3-contributor") {
+		return false
+	}
+	return strings.HasPrefix(model, "muse-spark-1.3") ||
+		strings.HasPrefix(model, "muse-wonder") ||
+		strings.HasPrefix(model, "muse-ember")
+}
+
+func hasEffortLevel(levels []string, want string) bool {
+	for _, level := range levels {
+		if strings.EqualFold(level, want) {
+			return true
+		}
+	}
+	return false
 }
 
 // LevelsForModel returns the ordered effort scale (low to high) for a
@@ -92,16 +156,26 @@ func (c *EffortLevelsCache) LevelsForModel(model string) []string {
 	return append([]string(nil), proxy.DefaultReasoningLevels...)
 }
 
-// Learn records an upstream-taught level list for a model (replacing any
-// previous entry, including built-in family rows for that exact model) and
-// persists it. Taught lists arrive WITHOUT none/max: upstream names them in
-// "expected one of" enumerations even for models that reject them (verified
-// on muse-spark), so adopting them would manufacture 400s; models where
-// they genuinely work need a family-table row instead.
+// Learn records a conservative upstream-taught level list for a model
+// (replacing any previous entry, including built-in family rows for that
+// exact model) and persists it. It is for provider-wide "expected one of"
+// enumerations, which can name none/max even when the selected model rejects
+// them, so both are filtered out. LearnSupported is for authoritative
+// per-model supported-values errors and preserves max when upstream lists it.
 func (c *EffortLevelsCache) Learn(model string, levels []string) {
+	c.learn(model, levels, false)
+}
+
+// LearnSupported records an authoritative per-model supported-values list.
+// none is still filtered because the Muse reasoning family rejects it.
+func (c *EffortLevelsCache) LearnSupported(model string, levels []string) {
+	c.learn(model, levels, true)
+}
+
+func (c *EffortLevelsCache) learn(model string, levels []string, authoritative bool) {
 	filtered := make([]string, 0, len(levels))
 	for _, lv := range levels {
-		if strings.EqualFold(lv, "none") || strings.EqualFold(lv, "max") {
+		if strings.EqualFold(lv, "none") || (!authoritative && strings.EqualFold(lv, "max")) {
 			continue
 		}
 		filtered = append(filtered, lv)
@@ -191,11 +265,10 @@ func (s *Server) clampPassthroughEffort(upBody []byte, targetModel, incomingMode
 
 // clampNativeOutputConfigEffort normalizes a client-supplied
 // output_config.effort (claude --effort on the Messages surface) into the
-// target model's known scale. Meta shares one effort scale across surfaces:
-// output_config.effort=xhigh 200s while max 400s (verified live 2026-09-16),
-// so max clamps to the model's maximum exactly like reasoning.effort.
-// Requests without the field pass through untouched. Never errors: on any
-// surprise the original body is returned.
+// target model's known scale. Meta shares one effort scale across surfaces,
+// so out-of-range efforts clamp to the model maximum exactly like
+// reasoning.effort. Requests without the field pass through untouched.
+// Never errors: on any surprise the original body is returned.
 func (s *Server) clampNativeOutputConfigEffort(upBody []byte, targetModel, incomingModel string) []byte {
 	effort, ok := proxy.ExtractOutputConfigEffort(upBody)
 	if !ok {

@@ -115,7 +115,7 @@ func ModelsHandlerWithUpstream(client *http.Client, upstream func() (base, apiKe
 		if len(cache) == 0 {
 			// Minimal fallback so the endpoint never errors.
 			cache = []AnthropicModelInfo{{
-				ID: "muse-spark-1.3-contributor", Type: "model", Object: "model", OwnedBy: "meta",
+				ID: "muse-wonder-1.0", Type: "model", Object: "model", OwnedBy: "meta",
 			}}
 		}
 		writeJSON(w, http.StatusOK, AnthropicModelList{

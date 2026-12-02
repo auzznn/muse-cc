@@ -207,10 +207,10 @@ func resolveVideoRef(src string) (string, error) {
 	}
 	lower := strings.ToLower(src)
 	if strings.HasPrefix(lower, "data:video/mp4;base64,") {
-		if len(src) > maxVideoBytes*4/3+len("data:video/mp4;base64,") {
+		if len(src) > base64.StdEncoding.EncodedLen(maxVideoBytes)+len("data:video/mp4;base64,") {
 			return "", fmt.Errorf("inline video exceeds the %dMB cap", maxVideoBytes>>20)
 		}
-		return src, nil
+		return "data:video/mp4;base64," + src[len("data:video/mp4;base64,"):], nil
 	}
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
 		return src, nil
@@ -373,6 +373,33 @@ func readVideoFile(path string) (string, error) {
 	url := "data:video/mp4;base64," + base64.StdEncoding.EncodeToString(raw)
 	videoCachePut(videoCacheKey(path, fi), url)
 	return url, nil
+}
+
+// ValidateUserVideoBlocks rejects explicit video/document blocks that cannot
+// be represented upstream. Chat translation otherwise has no error return
+// path and would replace the clip with literal "[video error: ...]" prompt
+// text, letting the model answer without the attachment.
+func ValidateUserVideoBlocks(areq *AnthropicRequest) error {
+	if areq == nil {
+		return nil
+	}
+	for _, msg := range areq.Messages {
+		if msg.Role == "assistant" || msg.Content.IsStr {
+			continue
+		}
+		for _, block := range msg.Content.Blocks {
+			if block.Type != "video" && block.Type != "document" {
+				continue
+			}
+			if !isVideoSource(block.Source) {
+				continue
+			}
+			if _, err := anthropicVideoURL(block.Source); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // ResolveNativeVideoRefs rewrites user-text video references (plain .mp4

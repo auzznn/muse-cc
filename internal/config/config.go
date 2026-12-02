@@ -21,7 +21,10 @@ import (
 const (
 	DefaultListenAddr      = ":8788"
 	DefaultUpstreamBase    = "https://api.meta.ai"
-	DefaultDefaultModel    = "muse-spark-1.3-contributor"
+	DefaultWonderModel     = "muse-wonder-1.0"
+	DefaultSparkModel      = "muse-spark-1.3"
+	DefaultEmberModel      = "muse-ember-1.0"
+	DefaultDefaultModel    = DefaultWonderModel
 	DefaultDataDir         = "data"
 	DefaultConfigFile      = "config.json"
 	WebSearchModeAuto      = "auto"
@@ -134,8 +137,9 @@ type Config struct {
 	PromptCacheNormalize bool `json:"prompt_cache_normalize"`
 	// BridgeDefaultEffort is the Responses reasoning effort the Anthropic
 	// bridge uses when the client sends no thinking config. Empty means
-	// "minimal" (fast plain turns); set "xhigh" to always run hot. Unknown
-	// values fall back to minimal, never to the slow upstream default.
+	// "minimal" (fast plain turns); set "max" to always run hot on
+	// max-capable models. Unknown values fall back to minimal, never to the
+	// slow upstream default.
 	BridgeDefaultEffort string `json:"bridge_default_effort"`
 	// ThinkingBudgetMappings are evaluated by target model. They translate
 	// Anthropic thinking budget_tokens into provider-specific request fields.
@@ -202,15 +206,25 @@ func Default() *Config {
 
 // DefaultModelMappings returns the built-in mapping table.
 //
-// Muse model ids pass through verbatim, so an explicit
-// "muse-spark-1.3" (or voice) request keeps working; everything else
-// (notably the claude-* ids Claude Code sends by default) maps to the
-// subscription default muse-spark-1.3-contributor. Add specific rules
-// ahead of the catch-all to rename models.
+// Muse model ids pass through verbatim, so an explicit "muse-wonder-1.0"
+// (or spark/ember/voice) request keeps working. Claude aliases and current
+// claude-* ids follow Meta's December 2026 Claude Code guidance: opus-class
+// work routes to Wonder, sonnet-class work to Spark, and haiku-class or
+// sub-agent work to Ember. Add specific rules ahead of the catch-all to
+// rename models.
 func DefaultModelMappings() []ModelMapping {
 	return []ModelMapping{
 		{Match: "muse-", Target: ""}, // pass-through for Meta models
-		{Match: "*", Target: "muse-spark-1.3-contributor"},
+		{Match: "claude-fable", Target: DefaultWonderModel},
+		{Match: "claude-mythos", Target: DefaultWonderModel},
+		{Match: "claude-opus", Target: DefaultWonderModel},
+		{Match: "claude-sonnet", Target: DefaultSparkModel},
+		{Match: "claude-haiku", Target: DefaultEmberModel},
+		{Match: "fable", Target: DefaultWonderModel},
+		{Match: "opus", Target: DefaultWonderModel},
+		{Match: "sonnet", Target: DefaultSparkModel},
+		{Match: "haiku", Target: DefaultEmberModel},
+		{Match: "*", Target: DefaultDefaultModel},
 	}
 }
 

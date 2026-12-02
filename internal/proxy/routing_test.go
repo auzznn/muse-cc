@@ -23,12 +23,14 @@ func TestIsResponsesNativeModel(t *testing.T) {
 		"muse-spark-1.3-contributor-free":          true,
 		"muse-spark-1.2-contributor-free":          true,
 		"muse-spark-1.2":                           true,
+		"muse-wonder-1.0":                          true,
+		"muse-ember-1.0":                           true,
 		"MUSE-Spark-1.3-Contributor-Free":          true, // case-insensitive
 		"provider/muse-spark-1.3-contributor-free": true, // prefix stripped
-		"gpt-5-mini":       false,
-		"big-pickle":       false,
-		"claude-fable-5-1": false,
-		"":                 false,
+		"gpt-5-mini":                               false,
+		"big-pickle":                               false,
+		"claude-fable-5-1":                         false,
+		"":                                         false,
 	}
 	for in, want := range cases {
 		if got := IsResponsesNativeModel(in); got != want {

@@ -42,9 +42,8 @@ func (s *Server) ResponsesProxy() http.HandlerFunc {
 		targetModel := s.cfg.ResolveModel(incomingModel)
 		cfg := s.cfg.Snapshot()
 
-		// Responses-native models (muse-spark*) are served ONLY on the
-		// upstream Responses API: forward the sanitized body instead of
-		// translating (translation 500s upstream).
+		// Responses-native Muse reasoning models use the upstream Responses
+		// API directly: forward the sanitized body instead of translating.
 		if proxy.IsResponsesNativeModel(targetModel) {
 			upstream, museKey, ok := s.cfg.NextUpstreamForKey(strings.TrimSpace(in.PromptCacheKey))
 			if !ok {

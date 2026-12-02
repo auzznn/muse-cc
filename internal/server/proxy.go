@@ -30,8 +30,14 @@ func (s *Server) Proxy() http.HandlerFunc {
 			return
 		}
 
+		resolvedBody, err := proxy.ResolveNativeVideoRefs(body)
+		if err != nil {
+			writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "video reference: "+err.Error())
+			return
+		}
+
 		var areq proxy.AnthropicRequest
-		if err := json.Unmarshal(body, &areq); err != nil {
+		if err := json.Unmarshal(resolvedBody, &areq); err != nil {
 			writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "request body is not valid Anthropic JSON: "+err.Error())
 			return
 		}
@@ -41,12 +47,21 @@ func (s *Server) Proxy() http.HandlerFunc {
 		nativeAnthropic := cfg.NativeAnthropic
 		timeoutSeconds := cfg.RequestTimeoutSeconds
 		targetModel := s.cfg.ResolveModel(areq.Model)
-		// Responses-native models (muse-spark*) are bridged through the
+		if err := proxy.ValidateUserVideoBlocks(&areq); err != nil {
+			writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "video reference: "+err.Error())
+			s.logFailed(ctx, r, areq.Model, targetModel, areq.Stream, http.StatusBadRequest, "video reference: "+err.Error(), body, time.Since(start))
+			return
+		}
+		hasWebSearch := shouldUseWebSearchShim(&areq)
+		webSearchMode := cfg.ResolveWebSearchMode()
+		// Responses-native Muse reasoning models are bridged through the
 		// translation in anthropic_responses.go ONLY when native Messages
 		// routing is off. Meta serves /v1/messages natively for these
 		// models, so with the default NativeAnthropic=true they take the
 		// native passthrough below (thinking/tool_use preserved exactly).
-		if proxy.IsResponsesNativeModel(targetModel) &&
+		// Web-search requests stay on the normal routing path so configured
+		// native-search upstreams and the translate shim are not bypassed.
+		if proxy.IsResponsesNativeModel(targetModel) && !hasWebSearch &&
 			!(nativeAnthropic && proxy.IsNativeAnthropicModel(targetModel)) {
 			// Never empty: the sticky key pins the bridge to one upstream
 			// entry so provider-side prompt caches stay warm.
@@ -61,9 +76,6 @@ func (s *Server) Proxy() http.HandlerFunc {
 				areq.Model, targetModel, stickyHint, timeoutSeconds, start)
 			return
 		}
-		hasWebSearch := shouldUseWebSearchShim(&areq)
-		webSearchMode := cfg.ResolveWebSearchMode()
-
 		oreq := proxy.ConvertRequest(&areq, func(string) string { return targetModel })
 		applyThinkingBudgetMapping(oreq, &areq, targetModel, cfg)
 		proxy.ApplyOpenAIPromptCache(oreq, promptCacheOptionsFromConfig(cfg))
@@ -178,8 +190,8 @@ func (s *Server) proxyNativeAnthropic(
 	// Meta 400s `thinking: {"type": "disabled"}` (it maps to the rejected
 	// effort "none"); an absent field means the same thing and 200s.
 	upBody = proxy.StripDisabledThinking(upBody, targetModel)
-	// Meta shares one effort scale across surfaces: output_config.effort=max
-	// 400s while xhigh 200s, so clamp to the model maximum (never fail).
+	// Meta shares one effort scale across surfaces, so out-of-range efforts
+	// clamp to the target model maximum (never fail).
 	upBody = s.clampNativeOutputConfigEffort(upBody, targetModel, areq.Model)
 
 	upURL := strings.TrimRight(upstream, "/") + "/v1/messages"

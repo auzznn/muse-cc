@@ -12,17 +12,19 @@ interface Mapping {
 // Live Meta models (GET /v1/models, verified), offered as quick targets.
 // The text field stays free-form.
 const MUSE_SUGGESTIONS = [
-  "muse-spark-1.3-contributor",
+  "muse-wonder-1.0",
   "muse-spark-1.3",
-  "muse-spark-1.2-contributor",
+  "muse-ember-1.0",
+  "muse-spark-1.3-contributor",
   "muse-spark-1.2",
+  "muse-spark-1.2-contributor",
   "muse-spark-1.1",
 ];
 
 export default function Models() {
   const [cfg, setCfg] = useState<PanelConfig | null>(null);
   const [mappings, setMappings] = useState<Mapping[]>([]);
-  const [defaultModel, setDefaultModel] = useState("muse-spark-1.3-contributor");
+  const [defaultModel, setDefaultModel] = useState("muse-wonder-1.0");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState(0);
@@ -31,7 +33,7 @@ export default function Models() {
     api.getConfig().then((c) => {
       setCfg(c);
       setMappings(c.model_mappings?.length ? c.model_mappings : [{ match: "*", target: c.default_model }]);
-      setDefaultModel(c.default_model || "muse-spark-1.3-contributor");
+      setDefaultModel(c.default_model || "muse-wonder-1.0");
     });
   }, []);
 

@@ -1,8 +1,9 @@
 # muse-cc — deploy runbook
 
 Local Meta proxy on `http://127.0.0.1:8788`: Claude Code and OpenAI/Codex
-clients talk to `muse-spark` models on the Muse Code subscription.
-Upstream `https://api.meta.ai`, honest `muse-cc/1.x` User-Agent, Bearer auth.
+clients talk to Muse reasoning models (Wonder, Spark, and Ember) on the Muse
+Code subscription. Upstream `https://api.meta.ai`, honest `muse-cc/1.x`
+User-Agent, Bearer auth.
 
 ## File map
 
@@ -36,7 +37,7 @@ export $(grep -E '^(MUSE_API_KEY|META_API_KEY|MODEL_API_KEY|MUSE_CC_)' ~/.config
 MUSE_CC_LISTEN='127.0.0.1:18788' nohup /tmp/muse-cc-stage -data /tmp/mc-stage-data >/tmp/mc-stage.log 2>&1 &
 # E2E on :18788 — chat, stream, TTFB, web search, /v1/models, isolated claude:
 export ANTHROPIC_BASE_URL=http://127.0.0.1:18788 ANTHROPIC_AUTH_TOKEN=anything
-HOME=/tmp/cc-iso-home claude -p "reply with exactly: hi" --max-tokens 64
+HOME=/tmp/cc-iso-home claude -p "reply with exactly: hi" --effort minimal --max-tokens 256
 # when green:
 systemctl --user stop muse-cc
 cp /tmp/muse-cc-stage ~/.local/bin/muse-cc

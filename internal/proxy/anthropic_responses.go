@@ -2,11 +2,12 @@ package proxy
 
 // Anthropic <-> Responses translation for Responses-native models.
 //
-// Meta muse-spark* models are served ONLY on the upstream Responses API, so
-// POST /v1/messages for them is translated here instead of failing fast:
-// Anthropic request -> Responses request (this file, Convert...Body),
-// upstream /v1/responses, Responses response -> Anthropic response
-// (ConvertResponsesToAnthropicResponse, ResponsesToAnthropicStreamer).
+// Muse reasoning models are served natively on the upstream Responses API.
+// When native Messages routing is disabled, POST /v1/messages for them is
+// translated here instead of failing fast: Anthropic request -> Responses
+// request (this file, Convert...Body), upstream /v1/responses, Responses
+// response -> Anthropic response (ConvertResponsesToAnthropicResponse,
+// ResponsesToAnthropicStreamer).
 //
 // Fidelity notes (v1): thinking blocks are dropped from history (Responses
 // has no echo requirement); tool_result images ride along as follow-up
@@ -15,6 +16,7 @@ package proxy
 // through.
 
 import (
+	"encoding/base64"
 	"fmt"
 	"strings"
 )
@@ -295,8 +297,8 @@ func anthropicVideoURL(src *AnthropicImageSource) (string, error) {
 	if media != "video/mp4" {
 		return "", fmt.Errorf("unsupported video media type %q: upstream accepts video/mp4 only", media)
 	}
-	if len(src.Data) > maxVideoBytes*4/3 {
-		return "", fmt.Errorf("video payload exceeds the 20MB cap (%d bytes base64)", len(src.Data))
+	if len(src.Data) > base64.StdEncoding.EncodedLen(maxVideoBytes) {
+		return "", fmt.Errorf("video payload exceeds the %dMB cap (%d bytes base64)", maxVideoBytes>>20, len(src.Data))
 	}
 	return "data:video/mp4;base64," + src.Data, nil
 }

@@ -101,8 +101,8 @@ func (s *Server) maybeRetryInvalidEffort(
 		return resp, upBody, false
 	}
 	levels := s.levelsForModel(targetModel)
-	if taught := proxy.ParseExpectedEfforts(string(saved)); len(taught) > 0 {
-		s.learnEffortLevels(targetModel, taught)
+	if taught, authoritative := proxy.ParseExpectedEffortsDetailed(string(saved)); len(taught) > 0 {
+		s.learnEffortLevels(targetModel, taught, authoritative)
 		levels = s.levelsForModel(targetModel)
 	}
 	clamped := proxy.ClampEffort(current, levels)
@@ -143,8 +143,12 @@ func (s *Server) maybeRetryInvalidEffort(
 	return newResp, fixed, true
 }
 
-func (s *Server) learnEffortLevels(model string, levels []string) {
+func (s *Server) learnEffortLevels(model string, levels []string, authoritative bool) {
 	if s == nil || s.effortLevels == nil {
+		return
+	}
+	if authoritative {
+		s.effortLevels.LearnSupported(model, levels)
 		return
 	}
 	s.effortLevels.Learn(model, levels)

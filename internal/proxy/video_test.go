@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -145,6 +146,36 @@ func TestBridgeVideoMarkerBadPathErrors(t *testing.T) {
 	)), "muse-spark-1.3-contributor-free", BridgeOptions{})
 	if err == nil {
 		t.Error("expected error for unreadable marker path")
+	}
+}
+
+func TestValidateUserVideoBlocksRejectsOversizedInlineVideo(t *testing.T) {
+	req := &AnthropicRequest{Messages: []AnthropicMessage{{
+		Role: "user",
+		Content: AnthropicMessageContent{Blocks: []AnthropicContent{{
+			Type: "video",
+			Source: &AnthropicImageSource{
+				Type:      "base64",
+				MediaType: "video/mp4",
+				Data:      strings.Repeat("A", base64.StdEncoding.EncodedLen(maxVideoBytes)+1),
+			},
+		}}},
+	}}}
+	if err := ValidateUserVideoBlocks(req); err == nil {
+		t.Fatal("oversized inline video must be rejected")
+	}
+}
+
+func TestValidateUserVideoBlocksAllowsExactInlineCap(t *testing.T) {
+	req := &AnthropicRequest{Messages: []AnthropicMessage{{
+		Role: "user",
+		Content: AnthropicMessageContent{Blocks: []AnthropicContent{{
+			Type:   "video",
+			Source: &AnthropicImageSource{Type: "base64", MediaType: "video/mp4", Data: strings.Repeat("A", base64.StdEncoding.EncodedLen(maxVideoBytes))},
+		}}},
+	}}}
+	if err := ValidateUserVideoBlocks(req); err != nil {
+		t.Fatalf("exact-cap inline video rejected: %v", err)
 	}
 }
 
@@ -509,6 +540,18 @@ func TestNativeNoRefsByteIdentical(t *testing.T) {
 		if string(out) != raw {
 			t.Errorf("must pass through byte-identical: %q -> %q", raw, out)
 		}
+	}
+}
+
+func TestNativeUppercaseDataSchemePreservesInlineVideo(t *testing.T) {
+	raw := []byte(`{"model":"m","messages":[{"role":"user","content":"[[video DATA:video/mp4;base64,QUJD]]"}]}`)
+	out, err := ResolveNativeVideoRefs(raw)
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	got := extractNativeVideoBlocks(t, out)
+	if len(got) != 1 || got[0].Type != "base64" || got[0].MediaType != "video/mp4" || got[0].Data != "QUJD" {
+		t.Fatalf("uppercase DATA marker must decode as one inline video block: %+v", got)
 	}
 }
 

@@ -238,7 +238,7 @@ func TestAnthropicStreamEmitsMessageStartFirst(t *testing.T) {
 
 // TestBridgeThinkingMapsToModelMax pins the effort range end to end:
 // ultrathink-class budgets and unknown effort names (e.g. "ultracode")
-// reach upstream as the model's real maximum (xhigh for muse-spark),
+// reach upstream as the model's real maximum (xhigh for Spark Contributor),
 // while plain turns stay on the fast minimal default.
 func TestBridgeThinkingMapsToModelMax(t *testing.T) {
 	var mu sync.Mutex
