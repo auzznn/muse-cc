@@ -30,14 +30,14 @@ func (s *Server) Proxy() http.HandlerFunc {
 			return
 		}
 
-		body, err = proxy.ResolveNativeVideoRefs(body)
+		resolvedBody, err := proxy.ResolveNativeVideoRefs(body)
 		if err != nil {
 			writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "video reference: "+err.Error())
 			return
 		}
 
 		var areq proxy.AnthropicRequest
-		if err := json.Unmarshal(body, &areq); err != nil {
+		if err := json.Unmarshal(resolvedBody, &areq); err != nil {
 			writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "request body is not valid Anthropic JSON: "+err.Error())
 			return
 		}

@@ -95,6 +95,43 @@ func newTestServerWithCfg(t *testing.T, cfg *config.Config) (*Server, *store.Sto
 	return New(cfg, st), st
 }
 
+func TestProxyLocalVideoPathNotExpandedInRequestLog(t *testing.T) {
+	upstream := mockUpstream(t, false, nil)
+	srv, st := newTestServer(t, upstream.URL)
+
+	dir := t.TempDir()
+	clip := filepath.Join(dir, "clip.mp4")
+	if err := os.WriteFile(clip, []byte{0, 1, 2, 3}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	body := []byte(`{"model":"client-model","max_tokens":64,"messages":[{"role":"user","content":"what is in ` + clip + `?"}]}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
+	rr := httptest.NewRecorder()
+	srv.Proxy()(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+
+	var rows []store.RequestRow
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		rows, _ = st.ListRequests(context.Background(), 1)
+		if len(rows) == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("rows=%+v", rows)
+	}
+	if strings.Contains(rows[0].ReqBody, "data:video/mp4;base64") || strings.Contains(rows[0].ReqBody, "AAECAw") {
+		t.Fatalf("request log contains expanded video bytes: %s", rows[0].ReqBody)
+	}
+	if !strings.Contains(rows[0].ReqBody, clip) {
+		t.Fatalf("request log lost original local path: %s", rows[0].ReqBody)
+	}
+}
+
 func TestProxySticksSessionToSameUpstream(t *testing.T) {
 	counts := map[string]int{"a": 0, "b": 0}
 	newBackend := func(name string) *httptest.Server {
