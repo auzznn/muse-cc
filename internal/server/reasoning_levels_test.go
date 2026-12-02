@@ -97,6 +97,18 @@ func TestEffortLevelsCacheMigratesLegacyDecemberMaxEntries(t *testing.T) {
 	}
 }
 
+func TestEffortLevelsCacheFreshInstallPreservesLaterDemotion(t *testing.T) {
+	dir := t.TempDir()
+	c := LoadEffortLevelsCache(dir)
+	c.DemoteTop("muse-spark-1.3")
+
+	c2 := LoadEffortLevelsCache(dir)
+	if got := c2.LevelsForModel("muse-spark-1.3"); !reflect.DeepEqual(got,
+		[]string{"minimal", "low", "medium", "high", "xhigh"}) {
+		t.Errorf("fresh-install demotion must survive restart: %v", got)
+	}
+}
+
 func TestEffortLevelsCacheDemote(t *testing.T) {
 	c := LoadEffortLevelsCache("")
 	c.Learn("nemo-9", []string{"low", "medium", "high", "xhigh"})

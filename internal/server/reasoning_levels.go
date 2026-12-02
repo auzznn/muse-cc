@@ -67,11 +67,13 @@ func LoadEffortLevelsCache(dataDir string) *EffortLevelsCache {
 	c.path = filepath.Join(dataDir, "reasoning-levels.json")
 	raw, err := os.ReadFile(c.path)
 	if err != nil {
+		c.migrateDecemberMaxLevels()
 		return c
 	}
 	var disk map[string][]string
 	if err := json.Unmarshal(raw, &disk); err != nil {
 		log.Printf("muse-cc: ignoring corrupt %s: %v", c.path, err)
+		c.migrateDecemberMaxLevels()
 		return c
 	}
 	for model, lv := range disk {
