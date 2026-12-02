@@ -207,7 +207,7 @@ func resolveVideoRef(src string) (string, error) {
 	}
 	lower := strings.ToLower(src)
 	if strings.HasPrefix(lower, "data:video/mp4;base64,") {
-		if len(src) > maxVideoBytes*4/3+len("data:video/mp4;base64,") {
+		if len(src) > base64.StdEncoding.EncodedLen(maxVideoBytes)+len("data:video/mp4;base64,") {
 			return "", fmt.Errorf("inline video exceeds the %dMB cap", maxVideoBytes>>20)
 		}
 		return src, nil

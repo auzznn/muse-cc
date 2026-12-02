@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -156,12 +157,25 @@ func TestValidateUserVideoBlocksRejectsOversizedInlineVideo(t *testing.T) {
 			Source: &AnthropicImageSource{
 				Type:      "base64",
 				MediaType: "video/mp4",
-				Data:      strings.Repeat("A", maxVideoBytes*4/3+1),
+				Data:      strings.Repeat("A", base64.StdEncoding.EncodedLen(maxVideoBytes)+1),
 			},
 		}}},
 	}}}
 	if err := ValidateUserVideoBlocks(req); err == nil {
 		t.Fatal("oversized inline video must be rejected")
+	}
+}
+
+func TestValidateUserVideoBlocksAllowsExactInlineCap(t *testing.T) {
+	req := &AnthropicRequest{Messages: []AnthropicMessage{{
+		Role: "user",
+		Content: AnthropicMessageContent{Blocks: []AnthropicContent{{
+			Type:   "video",
+			Source: &AnthropicImageSource{Type: "base64", MediaType: "video/mp4", Data: strings.Repeat("A", base64.StdEncoding.EncodedLen(maxVideoBytes))},
+		}}},
+	}}}
+	if err := ValidateUserVideoBlocks(req); err != nil {
+		t.Fatalf("exact-cap inline video rejected: %v", err)
 	}
 }
 

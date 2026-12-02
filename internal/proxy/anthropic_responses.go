@@ -16,6 +16,7 @@ package proxy
 // through.
 
 import (
+	"encoding/base64"
 	"fmt"
 	"strings"
 )
@@ -296,8 +297,8 @@ func anthropicVideoURL(src *AnthropicImageSource) (string, error) {
 	if media != "video/mp4" {
 		return "", fmt.Errorf("unsupported video media type %q: upstream accepts video/mp4 only", media)
 	}
-	if len(src.Data) > maxVideoBytes*4/3 {
-		return "", fmt.Errorf("video payload exceeds the 20MB cap (%d bytes base64)", len(src.Data))
+	if len(src.Data) > base64.StdEncoding.EncodedLen(maxVideoBytes) {
+		return "", fmt.Errorf("video payload exceeds the %dMB cap (%d bytes base64)", maxVideoBytes>>20, len(src.Data))
 	}
 	return "data:video/mp4;base64," + src.Data, nil
 }
