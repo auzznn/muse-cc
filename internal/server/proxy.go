@@ -30,6 +30,12 @@ func (s *Server) Proxy() http.HandlerFunc {
 			return
 		}
 
+		body, err = proxy.ResolveNativeVideoRefs(body)
+		if err != nil {
+			writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "video reference: "+err.Error())
+			return
+		}
+
 		var areq proxy.AnthropicRequest
 		if err := json.Unmarshal(body, &areq); err != nil {
 			writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "request body is not valid Anthropic JSON: "+err.Error())
@@ -41,6 +47,11 @@ func (s *Server) Proxy() http.HandlerFunc {
 		nativeAnthropic := cfg.NativeAnthropic
 		timeoutSeconds := cfg.RequestTimeoutSeconds
 		targetModel := s.cfg.ResolveModel(areq.Model)
+		if err := proxy.ValidateUserVideoBlocks(&areq); err != nil {
+			writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "video reference: "+err.Error())
+			s.logFailed(ctx, r, areq.Model, targetModel, areq.Stream, http.StatusBadRequest, "video reference: "+err.Error(), body, time.Since(start))
+			return
+		}
 		hasWebSearch := shouldUseWebSearchShim(&areq)
 		webSearchMode := cfg.ResolveWebSearchMode()
 		// Responses-native Muse reasoning models are bridged through the

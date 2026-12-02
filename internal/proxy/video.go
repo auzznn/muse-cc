@@ -375,6 +375,33 @@ func readVideoFile(path string) (string, error) {
 	return url, nil
 }
 
+// ValidateUserVideoBlocks rejects explicit video/document blocks that cannot
+// be represented upstream. Chat translation otherwise has no error return
+// path and would replace the clip with literal "[video error: ...]" prompt
+// text, letting the model answer without the attachment.
+func ValidateUserVideoBlocks(areq *AnthropicRequest) error {
+	if areq == nil {
+		return nil
+	}
+	for _, msg := range areq.Messages {
+		if msg.Role == "assistant" || msg.Content.IsStr {
+			continue
+		}
+		for _, block := range msg.Content.Blocks {
+			if block.Type != "video" && block.Type != "document" {
+				continue
+			}
+			if !isVideoSource(block.Source) {
+				continue
+			}
+			if _, err := anthropicVideoURL(block.Source); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // ResolveNativeVideoRefs rewrites user-text video references (plain .mp4
 // paths and [[video ...]] markers) into explicit {"type":"video"} blocks so
 // Meta's /v1/messages — which accepts video blocks but cannot read local

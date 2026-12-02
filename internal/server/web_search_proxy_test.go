@@ -296,6 +296,47 @@ func TestWebSearchNativeModePassesThroughMessages(t *testing.T) {
 	}
 }
 
+func TestWebSearchMuseInvalidVideoFailsFast(t *testing.T) {
+	upstreamCalls := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"chatcmpl-should-not-happen","choices":[],"usage":{}}`)
+	}))
+	defer upstream.Close()
+
+	cfg := config.Default()
+	cfg.Upstreams = []config.Upstream{{BaseURL: upstream.URL, APIKey: "test-key", Enabled: true}}
+	cfg.ModelMappings = []config.ModelMapping{{Match: "*", Target: "muse-wonder-1.0"}}
+	cfg.NativeAnthropic = false
+	cfg.WebSearchMode = config.WebSearchModeTranslate
+	srv, _ := newTestServerWithCfg(t, cfg)
+
+	body := []byte(`{
+		"model":"claude-opus-5-5",
+		"max_tokens":256,
+		"stream":false,
+		"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":1}],
+		"messages":[{"role":"user","content":[
+			{"type":"text","text":"search after watching this"},
+			{"type":"video","source":{"type":"base64","media_type":"video/webm","data":"QUJD"}}
+		]}]
+	}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
+	rr := httptest.NewRecorder()
+	srv.Proxy()(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), "video reference") {
+		t.Fatalf("video error missing: %s", rr.Body.String())
+	}
+	if upstreamCalls != 0 {
+		t.Fatalf("upstreamCalls = %d, want 0", upstreamCalls)
+	}
+}
+
 func restoreWebSearchProvider(t *testing.T) {
 	t.Helper()
 	old := webSearchProvider

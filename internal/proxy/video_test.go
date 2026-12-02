@@ -148,6 +148,23 @@ func TestBridgeVideoMarkerBadPathErrors(t *testing.T) {
 	}
 }
 
+func TestValidateUserVideoBlocksRejectsOversizedInlineVideo(t *testing.T) {
+	req := &AnthropicRequest{Messages: []AnthropicMessage{{
+		Role: "user",
+		Content: AnthropicMessageContent{Blocks: []AnthropicContent{{
+			Type: "video",
+			Source: &AnthropicImageSource{
+				Type:      "base64",
+				MediaType: "video/mp4",
+				Data:      strings.Repeat("A", maxVideoBytes*4/3+1),
+			},
+		}}},
+	}}}
+	if err := ValidateUserVideoBlocks(req); err == nil {
+		t.Fatal("oversized inline video must be rejected")
+	}
+}
+
 func TestBridgeVideoNonMP4Errors(t *testing.T) {
 	_, err := ConvertAnthropicToResponsesBody(bridgeReq(userBlocks(
 		AnthropicContent{Type: "video", Source: &AnthropicImageSource{Type: "base64", MediaType: "video/webm", Data: "QUJD"}},
