@@ -144,8 +144,8 @@ Resulting behavior:
   thinking tokens even on trivial prompts at default effort, 1600+ on big
   ones), so small `max_tokens` budgets return empty content with
   `length`/`max_tokens` stop — even 128 is not enough; use ≥1024 for
-  probes. The panel test probe uses 64 and can legitimately come back
-  empty for this reason.
+  manual probes. The panel test probe forces `minimal` effort so its small
+  64-token budget stays responsive.
 
 ## 6. Web search
 
