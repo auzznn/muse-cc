@@ -79,7 +79,59 @@ func LoadEffortLevelsCache(dataDir string) *EffortLevelsCache {
 			c.levels[model] = append([]string(nil), lv...)
 		}
 	}
+	c.migrateDecemberMaxLevels()
 	return c
+}
+
+// migrateDecemberMaxLevels drops pre-upgrade learned scales that cap a
+// documented max-capable December 2026 model at xhigh. Those entries were
+// produced when max was conservatively filtered out of every upstream error;
+// keeping them would clamp Spark 1.3/Wonder/Ember max requests forever. The
+// marker makes this a one-time migration, so post-upgrade demotions still
+// persist across restarts.
+func (c *EffortLevelsCache) migrateDecemberMaxLevels() {
+	if c == nil || c.path == "" {
+		return
+	}
+	marker := c.path + ".december-max-migrated"
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	changed := false
+	for model, levels := range c.levels {
+		if documentedMaxEffortModel(model) && !hasEffortLevel(levels, "max") {
+			delete(c.levels, model)
+			changed = true
+		}
+	}
+	if changed {
+		c.persist()
+	}
+	if err := os.WriteFile(marker, []byte("done\n"), 0o644); err != nil {
+		log.Printf("muse-cc: cannot persist %s: %v", marker, err)
+	}
+}
+
+func documentedMaxEffortModel(model string) bool {
+	model = strings.ToLower(strings.TrimSpace(model))
+	if slash := strings.IndexByte(model, '/'); slash >= 0 {
+		model = model[slash+1:]
+	}
+	if strings.HasPrefix(model, "muse-spark-1.3-contributor") {
+		return false
+	}
+	return strings.HasPrefix(model, "muse-spark-1.3") ||
+		strings.HasPrefix(model, "muse-wonder") ||
+		strings.HasPrefix(model, "muse-ember")
+}
+
+func hasEffortLevel(levels []string, want string) bool {
+	for _, level := range levels {
+		if strings.EqualFold(level, want) {
+			return true
+		}
+	}
+	return false
 }
 
 // LevelsForModel returns the ordered effort scale (low to high) for a

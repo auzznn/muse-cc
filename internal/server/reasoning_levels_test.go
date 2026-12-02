@@ -66,6 +66,37 @@ func TestEffortLevelsCacheLearnAndPersist(t *testing.T) {
 	}
 }
 
+func TestEffortLevelsCacheMigratesLegacyDecemberMaxEntries(t *testing.T) {
+	dir := t.TempDir()
+	legacy := `{
+		"muse-spark-1.3":["minimal","low","medium","high","xhigh"],
+		"muse-wonder-1.0":["minimal","low","medium","high","xhigh"],
+		"muse-spark-1.3-contributor":["low","high"]
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "reasoning-levels.json"), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := LoadEffortLevelsCache(dir)
+	maxed := []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+	for _, model := range []string{"muse-spark-1.3", "muse-wonder-1.0"} {
+		if got := c.LevelsForModel(model); !reflect.DeepEqual(got, maxed) {
+			t.Errorf("migrated LevelsForModel(%q) = %v, want %v", model, got, maxed)
+		}
+	}
+	if got := c.LevelsForModel("muse-spark-1.3-contributor"); !reflect.DeepEqual(got, []string{"low", "high"}) {
+		t.Errorf("contributor learned entry must not migrate: %v", got)
+	}
+
+	// The one-time marker must not erase post-upgrade demotions on restart.
+	c.DemoteTop("muse-spark-1.3")
+	c2 := LoadEffortLevelsCache(dir)
+	if got := c2.LevelsForModel("muse-spark-1.3"); !reflect.DeepEqual(got,
+		[]string{"minimal", "low", "medium", "high", "xhigh"}) {
+		t.Errorf("post-upgrade demotion must persist after migration: %v", got)
+	}
+}
+
 func TestEffortLevelsCacheDemote(t *testing.T) {
 	c := LoadEffortLevelsCache("")
 	c.Learn("nemo-9", []string{"low", "medium", "high", "xhigh"})
