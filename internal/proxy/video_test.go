@@ -543,6 +543,18 @@ func TestNativeNoRefsByteIdentical(t *testing.T) {
 	}
 }
 
+func TestNativeUppercaseDataSchemePreservesInlineVideo(t *testing.T) {
+	raw := []byte(`{"model":"m","messages":[{"role":"user","content":"[[video DATA:video/mp4;base64,QUJD]]"}]}`)
+	out, err := ResolveNativeVideoRefs(raw)
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	got := extractNativeVideoBlocks(t, out)
+	if len(got) != 1 || got[0].Type != "base64" || got[0].MediaType != "video/mp4" || got[0].Data != "QUJD" {
+		t.Fatalf("uppercase DATA marker must decode as one inline video block: %+v", got)
+	}
+}
+
 func TestNativeBadMarkerErrors(t *testing.T) {
 	raw := []byte(`{"model":"m","messages":[{"role":"user","content":"look [[video /nonexistent/x.mp4]]"}]}`)
 	if _, err := ResolveNativeVideoRefs(raw); err == nil {

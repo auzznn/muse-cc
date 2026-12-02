@@ -210,7 +210,7 @@ func resolveVideoRef(src string) (string, error) {
 		if len(src) > base64.StdEncoding.EncodedLen(maxVideoBytes)+len("data:video/mp4;base64,") {
 			return "", fmt.Errorf("inline video exceeds the %dMB cap", maxVideoBytes>>20)
 		}
-		return src, nil
+		return "data:video/mp4;base64," + src[len("data:video/mp4;base64,"):], nil
 	}
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
 		return src, nil
